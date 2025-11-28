@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freedom Wall</title>
+<style>
+/* Basic reset */
+body, html { margin:0; padding:0; font-family: "Segoe UI", Verdana, sans-serif; height:100%; }
+
+/* Background and container */
+body {
+  background: url('https://images.pexels.com/photos/38136/pexels-photo-38136.jpeg') no-repeat center center fixed;
+  background-size: cover;
+  color: #eee;
+}
+
+#navbar {
+  background: #362b1c;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 20px;
+  box-shadow: 0 3px 8px rgba(0,0,0,0.6);
+}
+
+#navbar h2 { margin:0; color:#d2c8b0; }
+.nav-buttons button {
+  margin-left: 8px; padding:6px 14px; border:none; border-radius:5px;
+  background:#5a4a33; color:#fff; cursor:pointer;
+}
+.nav-buttons button:hover { background:#6b5a3f; }
+
+.container {
+  max-width: 700px;
+  margin: 20px auto 60px;
+  background: rgba(55, 45, 25, 0.9);
+  padding: 20px; border-radius: 12px;
+}
+
+input, textarea {
+  width:100%; padding:10px; margin:8px 0; border-radius:8px; border:none;
+  background:#4c3f2b; color:#f0f0e3;
+}
+
+button.general {
+  background:#5c4d33; color:#fff; padding:10px 18px; border:none;
+  border-radius:10px; cursor:pointer;
+}
+
+button.general:hover { background:#6b5c41; }
+
+.post {
+  background:#4b3c25; margin-bottom:15px; border-radius:12px; padding:14px;
+  box-shadow: inset 0 0 10px #2a2718;
+}
+
+.post .envelope:hover { background:#615136; }
+
+.hidden { display:none; }
+
+#adminPanel, #userPanel, #notifPanel, #settingsPanel, #profilePanel {
+  position: fixed; top:70px; right:20px; width:280px; background:#5a4b24;
+  border-radius:14px; padding:15px; box-shadow:0 6px 15px rgba(0,0,0,0.6);
+  color:#e1dbc1; z-index:2000;
+}
+#adminPanel img, #userPanel img { width:60px; height:60px; border-radius:50%; margin-right:12px; }
+#adminPanel .info, #userPanel > div { display:inline-block; vertical-align:middle; max-width:190px; }
+
+.small-btn { margin-top:12px; background:#7a6b3f; border:none; padding:6px 10px; border-radius:8px; cursor:pointer; width:100%; color:#ddd; }
+.small-btn:hover { background:#968c59; }
+
+#leavesCanvas { position:fixed; bottom:0; width:100%; height:120px; pointer-events:none; z-index:1000; opacity:0.7; }
+
+.dark body { background:#1f1a0e; color:#ccc; }
+</style>
+</head>
+<body onload="setupUI()">
+
+<nav id="navbar">
+  <h2>🌿 Freedom Wall</h2>
+  <div class="nav-buttons">
+    <button onclick="goHome()">Home</button>
+    <button onclick="toggleNotif()">🔔</button>
+    <button onclick="openProfile()">Profile</button>
+    <button onclick="toggleTheme()">🌙</button>
+  </div>
+</nav>
+
+<!-- Admin Panel -->
+<div id="adminPanel" class="hidden">
+  <img id="adminPFP" alt="Admin PFP">
+  <div class="info">
+    <h3 id="adminName"></h3>
+    <p id="adminDesc"></p>
+  </div>
+  <button class="small-btn" onclick="openSettings()">⚙️ Settings</button>
+</div>
+
+<!-- User Panel -->
+<div id="userPanel" class="hidden">
+  <img id="userPFP" alt="User PFP">
+  <div>
+    <h3 id="userName"></h3>
+    <p id="userEmail"></p>
+  </div>
+</div>
+
+<!-- Main Container -->
+<div class="container">
+  <input id="searchBar" placeholder="🔍 Search posts..." onkeyup="searchPosts()">
+  <h2>Create a Post</h2>
+  <input id="title" placeholder="Title">
+  <textarea id="content" rows="4" placeholder="Write your message..."></textarea>
+  <button class="general" onclick="publishPost()">Publish</button>
+  <h2>Posts</h2>
+  <div id="posts"></div>
+</div>
+
+<!-- Notifications Panel -->
+<div id="notifPanel" class="hidden">
+  <h2>Deleted Posts</h2>
+  <div id="notifList"></div>
+</div>
+
+<!-- Admin Settings -->
+<div id="settingsPanel" class="hidden">
+  <h2>Edit Admin Profile</h2>
+  <input id="setPFP" placeholder="Profile Picture URL">
+  <input id="setDesc" placeholder="Description">
+  <input id="setPass" type="password" placeholder="New Password">
+  <button onclick="saveSettings()">Save</button>
+  <button onclick="closeSettings()">Close</button>
+</div>
+
+<!-- User Profile -->
+<div id="profilePanel" class="hidden">
+  <h2>Your Profile</h2>
+  <input id="userSetPFP" placeholder="Profile Picture URL">
+  <input id="userSetName" placeholder="Display Name">
+  <input id="userSetEmail" placeholder="Email">
+  <input id="userSetPass" type="password" placeholder="New Password">
+  <button onclick="saveUserSettings()">Save</button>
+  <button onclick="closeProfile()">Close</button>
+</div>
+
+<canvas id="leavesCanvas"></canvas>
+
+<script>
+// --- Posts ---
+function publishPost() {
+    const title = document.getElementById("title").value.trim();
+    const content = document.getElementById("content").value.trim();
+    if(!title || !content) return alert("Fill both fields.");
+
+    let currentUser = JSON.parse(localStorage.getItem("currentUser")) || {username:"Guest"};
+    const post = { 
+        id: Date.now(), 
+        title, 
+        content, 
+        author: currentUser.username, 
+        date: new Date().toLocaleString(), 
+        likes:0, comments:[], deleted:false 
+    };
+
+    let posts = JSON.parse(localStorage.getItem("posts")) || [];
+    posts.unshift(post);
+    localStorage.setItem("posts", JSON.stringify(posts));
+    renderPosts();
+
+    document.getElementById("title").value = "";
+    document.getElementById("content").value = "";
+}
+
+function renderPosts() {
+    const container = document.getElementById("posts");
+    const posts = JSON.parse(localStorage.getItem("posts")) || [];
+    container.innerHTML = "";
+
+    posts.forEach(post => {
+        if(post.deleted) return;
+        container.innerHTML += `
+        <div class="post">
+            <div class="envelope" onclick="openPost(${post.id})">
+                <small>${post.date} by ${post.author}</small>
+                <h3>${post.title}</h3>
+                <p>${post.content}</p>
+            </div>
+            <button onclick="deletePost(${post.id})">Delete</button>
+        </div>`;
+    });
+}
+
+function openPost(id){
+    const posts = JSON.parse(localStorage.getItem("posts")) || [];
+    const post = posts.find(p=>p.id===id);
+    if(!post) return;
+    alert(`📬 ${post.title}\n\n${post.content}`);
+}
+
+function deletePost(id){
+    let posts = JSON.parse(localStorage.getItem("posts")) || [];
+    const post = posts.find(p=>p.id===id);
+    if(!post) return;
+    post.deleted = true;
+    localStorage.setItem("posts", JSON.stringify(posts));
+    renderPosts();
+    renderDeletedPosts();
+}
+
+function renderDeletedPosts(){
+    const list = document.getElementById("notifList");
+    const posts = JSON.parse(localStorage.getItem("posts")) || [];
+    list.innerHTML = "";
+    posts.filter(p=>p.deleted).forEach(p=>{
+        list.innerHTML += `<div>${p.date} - ${p.author}: ${p.title}</div>`;
+    });
+}
+
+function searchPosts() {
+    const query = document.getElementById("searchBar").value.toLowerCase();
+    const posts = JSON.parse(localStorage.getItem("posts")) || [];
+    const container = document.getElementById("posts");
+    container.innerHTML = "";
+    posts.forEach(post=>{
+        if(post.deleted) return;
+        if(post.title.toLowerCase().includes(query) || post.content.toLowerCase().includes(query)){
+            container.innerHTML += `
+            <div class="post">
+                <div class="envelope" onclick="openPost(${post.id})">
+                    <small>${post.date} by ${post.author}</small>
+                    <h3>${post.title}</h3>
+                    <p>${post.content}</p>
+                </div>
+                <button onclick="deletePost(${post.id})">Delete</button>
+            </div>`;
+        }
+    });
+}
+
+// --- Admin & User ---
+const admins = [
+    { username:"Irish", password:"irish123", description:"Friendly nature-loving admin.", pfp:"https://i.pravatar.cc/60?img=5" },
+    { username:"Julie", password:"julie123", description:"Always here to help you.", pfp:"https://i.pravatar.cc/60?img=12" }
+];
+
+function login(){
+    const username = prompt("Username:");
+    const password = prompt("Password:");
+
+    const admin = admins.find(a=>a.username===username && a.password===password);
+    if(admin){
+        localStorage.setItem("currentUser", JSON.stringify(admin));
+        alert(`Welcome back, admin ${admin.username}!`);
+        setupUI();
+        return;
+    }
+
+    if(username.trim()){
+        localStorage.setItem("currentUser", JSON.stringify({username:username.trim(), email:"", pfp:""}));
+        alert(`Logged in as ${username.trim()}`);
+        setupUI();
+    }
+}
+
+function setupUI(){
+    const user = JSON.parse(localStorage.getItem("currentUser"));
+    if(!user) return;
+    if(admins.find(a=>a.username===user.username)){
+        document.getElementById("adminPanel").classList.remove("hidden");
+        document.getElementById("userPanel").classList.add("hidden");
+        document.getElementById("adminName").textContent = user.username;
+        document.getElementById("adminDesc").textContent = user.description;
+        document.getElementById("adminPFP").src = user.pfp;
+    } else {
+        document.getElementById("adminPanel").classList.add("hidden");
+        document.getElementById("userPanel").classList.remove("hidden");
+        document.getElementById("userName").textContent = user.username;
+        document.getElementById("userEmail").textContent = user.email || "";
+        document.getElementById("userPFP").src = user.pfp || "https://i.pravatar.cc/60?u=" + encodeURIComponent(user.username);
+    }
+}
+
+function openProfile(){
+    const user = JSON.parse(localStorage.getItem("currentUser"));
+    if(!user) return login();
+    document.getElementById("profilePanel").classList.remove("hidden");
+    document.getElementById("userSetName").value = user.username;
+    document.getElementById("userSetEmail").value = user.email || "";
+    document.getElementById("userSetPFP").value = user.pfp || "";
+}
+
+function saveUserSettings(){
+    const user = JSON.parse(localStorage.getItem("currentUser")) || {};
+    user.username = document.getElementById("userSetName").value.trim();
+    user.email = document.getElementById("userSetEmail").value.trim();
+    user.pfp = document.getElementById("userSetPFP").value.trim();
+    if(document.getElementById("userSetPass").value) user.password = document.getElementById("userSetPass").value;
+    localStorage.setItem("currentUser", JSON.stringify(user));
+    alert("Profile updated!");
+    closeProfile();
+    setupUI();
+}
+
+function closeProfile(){ document.getElementById("profilePanel").classList.add("hidden"); }
+
+function openSettings(){ document.getElementById("settingsPanel").classList.remove("hidden"); }
+function closeSettings(){ document.getElementById("settingsPanel").classList.add("hidden"); }
+function saveSettings(){
+    const admin = JSON.parse(localStorage.getItem("currentUser"));
+    admin.pfp = document.getElementById("setPFP").value.trim();
+    admin.description = document.getElementById("setDesc").value.trim();
+    if(document.getElementById("setPass").value) admin.password = document.getElementById("setPass").value;
+    localStorage.setItem("currentUser", JSON.stringify(admin));
+    alert("Admin settings saved!");
+    closeSettings();
+    setupUI();
+}
+
+// --- Navbar actions ---
+function toggleNotif(){ document.getElementById("notifPanel").classList.toggle("hidden"); }
+function toggleTheme(){ document.body.classList.toggle("dark"); }
+function goHome(){ window.scrollTo(0,0); }
+
+// --- Leaves animation ---
+const canvas = document.getElementById("leavesCanvas");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth; canvas.height = 120;
+
+const leaves = [];
+for(let i=0;i<30;i++){
+    leaves.push({x:Math.random()*canvas.width, y:Math.random()*canvas.height, speed:0.5+Math.random(), size:5+Math.random()*5});
+}
+
+function animateLeaves(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    leaves.forEach(l=>{
+        l.y += l.speed; if(l.y>canvas.height) l.y=0;
+        ctx.fillStyle="rgba(139,69,19,0.8)";
+        ctx.beginPath(); ctx.arc(l.x,l.y,l.size,0,Math.PI*2); ctx.fill();
+    });
+    requestAnimationFrame(animateLeaves);
+}
+animateLeaves();
+</script>
+</body>
+</html>
